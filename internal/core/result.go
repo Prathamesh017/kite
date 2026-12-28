@@ -30,6 +30,7 @@ type Result struct {
 // SessionUsage sums usage over model responses, including tool requests and task checks.
 type SessionUsage struct {
 	TokenUsage
-	LastInput  int
-	InputLimit int
+	LastInput       int
+	InputLimit      int
+	NeedsCompaction bool
 }
