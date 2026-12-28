@@ -1,16 +1,18 @@
 package core
 
-import (
-	"context"
-	"unicode/utf8"
-)
+import "unicode/utf8"
 
-// needsCompaction estimates the prepared input size using four characters per token.
-// The estimate includes the prompt, messages and tool definitions.
+// needsCompaction checks the prepared input against the compaction threshold.
 func needsCompaction(limit int, prompt string, messages []Message, tools []ToolSpec, format *ReplyFormat) bool {
 	if limit <= 0 {
 		return false
 	}
+	estimatedTokens := estimateInputTokens(prompt, messages, tools, format)
+	return estimatedTokens*100 >= limit*70
+}
+
+// estimateInputTokens uses four characters per token as a rough estimate.
+func estimateInputTokens(prompt string, messages []Message, tools []ToolSpec, format *ReplyFormat) int {
 	chars := utf8.RuneCountInString(prompt)
 	for _, m := range messages {
 		chars += utf8.RuneCountInString(m.Role) + utf8.RuneCountInString(m.Message) + utf8.RuneCountInString(m.ToolCallID)
@@ -25,19 +27,12 @@ func needsCompaction(limit int, prompt string, messages []Message, tools []ToolS
 	if format != nil {
 		chars += utf8.RuneCountInString(format.Name) + utf8.RuneCount(format.Schema)
 	}
-	estimatedTokens := (chars + 3) / 4
-	return estimatedTokens*100 >= limit*70
+	return (chars + 3) / 4
 }
 
-// complete records each successful model response, including tool requests.
-// Usage is kept out of conversation history because it is request metadata.
-func (a *Agent) complete(ctx context.Context, prompt string, messages []Message, tools []ToolSpec, format *ReplyFormat) (Message, error) {
-	a.usage.NeedsCompaction = needsCompaction(a.usage.InputLimit, prompt, messages, tools, format)
-	// When NeedsCompaction is true, the next iteration will summarize older messages here.
-	reply, err := a.llm.Complete(ctx, prompt, messages, tools, format)
-	if err != nil {
-		return reply, err
-	}
+// recordUsage adds the response's token counts to the session totals.
+// Request metadata is removed before the message enters conversation history.
+func (a *Agent) recordUsage(reply *Message) {
 	if reply.InputLimit > 0 {
 		a.usage.InputLimit = reply.InputLimit
 	}
@@ -55,5 +50,4 @@ func (a *Agent) complete(ctx context.Context, prompt string, messages []Message,
 	}
 	reply.Usage = nil
 	reply.InputLimit = 0
-	return reply, nil
 }

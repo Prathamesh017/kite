@@ -218,6 +218,7 @@ func (a *Agent) finishTask(passed bool, answer string) Result {
 func (a *Agent) endTasks() Result {
 	summary := a.summary()
 	a.history = append(a.run.messages, Message{Role: "assistant", Message: summary})
+	a.conversationSummary = a.run.summary
 	a.run = nil
 	return Result{Kind: Answered, Answer: summary}
 }

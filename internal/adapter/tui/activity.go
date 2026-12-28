@@ -129,10 +129,11 @@ func (a Activity) heading(width, height int) []string {
 	used := "Tokens Used " + compactTokens(a.usage.Total)
 	context := "Context —"
 	if a.usage.LastInput > 0 {
-		context = "Context " + compactTokens(a.usage.LastInput) + " / —"
+		input := compactTokens(a.usage.LastInput)
+		context = "Context " + input + " / —"
 		if a.usage.InputLimit > 0 {
 			percent := 100 * float64(a.usage.LastInput) / float64(a.usage.InputLimit)
-			context = fmt.Sprintf("Context %s / %s (%.2f%%)", compactTokens(a.usage.LastInput), compactTokens(a.usage.InputLimit), percent)
+			context = fmt.Sprintf("Context %s / %s (%.2f%%)", input, compactTokens(a.usage.InputLimit), percent)
 		}
 	}
 	label := mutedStyle.Render(used + "    " + context)

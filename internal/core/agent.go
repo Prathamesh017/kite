@@ -12,17 +12,19 @@ import (
 )
 
 type Agent struct {
-	usage   SessionUsage
-	llm     LLM       // any LLM adapter can be used here, directly replaceable
-	tools   Tools     // any tools adapter can be used here, directly replaceable
-	history []Message // history of messages to be sent to LLM
-	run     *run      // the question being answered, nil when there is none
+	usage               SessionUsage
+	llm                 LLM       // any LLM adapter can be used here, directly replaceable
+	tools               Tools     // any tools adapter can be used here, directly replaceable
+	history             []Message // history of messages to be sent to LLM
+	conversationSummary string    // summary of older conversation messages
+	run                 *run      // the question being answered, nil when there is none
 }
 
 // run is the state of one stretch of back and forth with the model: a question,
 // or one task of a question. It is created fresh, so the counters always start at 0.
 type run struct {
 	messages       []Message     // what is sent to the model: for a question the history and everything since, for a task its own messages
+	summary        string        // working copy of the conversation summary
 	toolCallsToRun []ToolCall    // tool calls the model asked for that have not run yet
 	iterations     int           // model replies that asked for tools in this run
 	toolCalls      int           // tools run in this run
@@ -50,7 +52,7 @@ func NewAgent(llm LLM, tools Tools) *Agent {
 
 // Ask starts a run for a question and does its first step.
 func (a *Agent) Ask(ctx context.Context, question string) (Result, error) {
-	a.run = &run{messages: append(slices.Clone(a.history), Message{Role: "user", Message: question})}
+	a.run = &run{messages: append(slices.Clone(a.history), Message{Role: "user", Message: question}), summary: a.conversationSummary}
 	result, err := a.askModel(ctx)
 	result.Session = a.usage
 	return result, err
@@ -83,6 +85,7 @@ func (a *Agent) Step(ctx context.Context) (result Result, err error) {
 // done so far stays in the history, so the user can ask to continue.
 func (a *Agent) stop(note string) Result {
 	a.history = append(a.run.messages, Message{Role: "assistant", Message: note})
+	a.conversationSummary = a.run.summary
 	a.run = nil
 	return Result{Kind: Answered, Answer: note}
 }
@@ -105,7 +108,7 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 		a.run = nil
 		return Result{}, err
 	}
-	reply, err := a.complete(ctx, SystemPrompt+"\n\n"+ReplyPrompt, a.run.messages, a.tools.Specs(), replyFormat)
+	reply, err := a.completeConversation(ctx)
 	if err != nil {
 		if result, ok := retryLater(ctx, a.run, err); ok {
 			return result, nil
@@ -134,10 +137,41 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 		// The history keeps the answer, not the JSON around it.
 		answer := markCutOff(parsed.Answer, reply.Truncated)
 		a.history = append(a.run.messages, Message{Role: "assistant", Message: answer})
+		a.conversationSummary = a.run.summary
 		a.run = nil
 		return Result{Kind: Answered, Answer: answer}, nil
 	}
 	return Result{}, fmt.Errorf("unknown reply mode %d", mode)
+}
+
+// completeConversation prepares the main conversation and sends the next request.
+// Task and read-back runs continue to use their own context.
+func (a *Agent) completeConversation(ctx context.Context) (Message, error) {
+	r := a.run
+	prompt := SystemPrompt + "\n\n" + ReplyPrompt
+	tools := a.tools.Specs()
+	messages := conversationMessages(r)
+	a.usage.NeedsCompaction = needsCompaction(a.usage.InputLimit, prompt, messages, tools, replyFormat)
+	if a.usage.NeedsCompaction {
+		cut := summaryCut(r.messages)
+		if cut > 0 {
+			if err := a.summarize(ctx, r, cut); err != nil {
+				return Message{}, err
+			}
+			messages = conversationMessages(r)
+		}
+	}
+	return a.complete(ctx, prompt, messages, tools, replyFormat)
+}
+
+// complete sends a model request and records the returned usage.
+func (a *Agent) complete(ctx context.Context, prompt string, messages []Message, tools []ToolSpec, format *ReplyFormat) (Message, error) {
+	reply, err := a.llm.Complete(ctx, prompt, messages, tools, format)
+	if err != nil {
+		return reply, err
+	}
+	a.recordUsage(&reply)
+	return reply, nil
 }
 
 // runTools runs the tool calls the model asked for in r. Each call gets a result
