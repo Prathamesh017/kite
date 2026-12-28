@@ -42,11 +42,14 @@ const (
 	StatusCreatingTasks // the model broke the request into tasks
 	StatusChecking      // a read_back check of a task is running
 	StatusRetrying      // a request failed and is being sent again
+	StatusSummarizing   // older messages are being summarized
 )
 
 // statusText is the text shown for the status.
 func (a Activity) statusText() string {
 	switch a.status {
+	case StatusSummarizing:
+		return "summarizing context"
 	case StatusThinking:
 		return "thinking"
 	case StatusTool:

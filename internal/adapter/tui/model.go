@@ -150,6 +150,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The run is not finished yet, so show what happened and ask for its next step.
 		if msg.err == nil && msg.result.Kind != core.Answered {
 			switch msg.result.Kind {
+			case core.Summarizing:
+				m.activity.status = StatusSummarizing
+			case core.Continuing:
+				m.activity.status = StatusThinking
 			case core.AskedForTool:
 				m.activity.status = StatusTool
 				m.activity.detail = toolStatus(msg.result.Tools)

@@ -24,8 +24,8 @@ func conversationMessages(r *run) []Message {
 	return append([]Message{{Role: "user", Message: "Conversation summary (historical context):\n" + r.summary}}, r.messages...)
 }
 
-// summaryCut keeps the latest messages and never separates a tool call from its results.
-func summaryCut(messages []Message) int {
+// countMessagesToSummarize keeps recent messages and complete tool interactions.
+func countMessagesToSummarize(messages []Message) int {
 	cut := len(messages) - recentMessages
 	if cut <= 0 {
 		return 0

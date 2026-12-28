@@ -12,6 +12,8 @@ const (
 	TaskChecking             // the task's reply is accepted, and a read_back check of its files begins
 	TaskFinished             // a task ended, passed or failed
 	Retrying                 // a request failed in a way that may pass, and the next step sends it again
+	Summarizing              // the next step summarizes older messages
+	Continuing               // the next step sends the updated conversation
 )
 
 // Result is what Ask and Step report. The run is finished when Kind is Answered.
@@ -30,7 +32,6 @@ type Result struct {
 // SessionUsage sums usage over model responses, including tool requests and task checks.
 type SessionUsage struct {
 	TokenUsage
-	LastInput       int
-	InputLimit      int
-	NeedsCompaction bool
+	LastInput  int
+	InputLimit int
 }

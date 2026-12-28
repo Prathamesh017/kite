@@ -23,13 +23,14 @@ type Agent struct {
 // run is the state of one stretch of back and forth with the model: a question,
 // or one task of a question. It is created fresh, so the counters always start at 0.
 type run struct {
-	messages       []Message     // what is sent to the model: for a question the history and everything since, for a task its own messages
-	summary        string        // working copy of the conversation summary
-	toolCallsToRun []ToolCall    // tool calls the model asked for that have not run yet
-	iterations     int           // model replies that asked for tools in this run
-	toolCalls      int           // tools run in this run
-	retries        int           // times the current request failed and was sent again
-	retryWait      time.Duration // how long the next request waits before it is sent again
+	messages            []Message     // what is sent to the model: for a question the history and everything since, for a task its own messages
+	summary             string        // working copy of the conversation summary
+	messagesToSummarize int           // number of older messages scheduled for summarization
+	toolCallsToRun      []ToolCall    // tool calls the model asked for that have not run yet
+	iterations          int           // model replies that asked for tools in this run
+	toolCalls           int           // tools run in this run
+	retries             int           // times the current request failed and was sent again
+	retryWait           time.Duration // how long the next request waits before it is sent again
 
 	// Only in a question the model broke into tasks.
 	tasks    []taskRow // every task, with its status and reply
@@ -108,14 +109,21 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 		a.run = nil
 		return Result{}, err
 	}
+	r := a.run
+	if r.messagesToSummarize > 0 {
+		if err := a.summarize(ctx, r, r.messagesToSummarize); err != nil {
+			return a.requestFailed(ctx, err)
+		}
+		r.messagesToSummarize = 0
+		r.retries = 0
+		return Result{Kind: Continuing}, nil
+	}
+	if a.scheduleSummarization() {
+		return Result{Kind: Summarizing}, nil
+	}
 	reply, err := a.completeConversation(ctx)
 	if err != nil {
-		if result, ok := retryLater(ctx, a.run, err); ok {
-			return result, nil
-		}
-		// The run is dropped and the history is untouched, so a failed question never enters it.
-		a.run = nil
-		return Result{}, err
+		return a.requestFailed(ctx, err)
 	}
 	a.run.retries = 0
 	mode, parsed := parseReply(reply)
@@ -144,24 +152,36 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 	return Result{}, fmt.Errorf("unknown reply mode %d", mode)
 }
 
-// completeConversation prepares the main conversation and sends the next request.
+// scheduleSummarization returns true only when a new summary is scheduled.
+// Returning Summarizing lets the UI update before the next step starts the request.
+func (a *Agent) scheduleSummarization() bool {
+	r := a.run
+	if r.messagesToSummarize > 0 {
+		return false
+	}
+	prompt := SystemPrompt + "\n\n" + ReplyPrompt
+	if !needsCompaction(a.usage.InputLimit, prompt, conversationMessages(r), a.tools.Specs(), replyFormat) {
+		return false
+	}
+	r.messagesToSummarize = countMessagesToSummarize(r.messages)
+	return r.messagesToSummarize > 0
+}
+
+// completeConversation sends the prepared conversation to the model.
 // Task and read-back runs continue to use their own context.
 func (a *Agent) completeConversation(ctx context.Context) (Message, error) {
 	r := a.run
 	prompt := SystemPrompt + "\n\n" + ReplyPrompt
-	tools := a.tools.Specs()
-	messages := conversationMessages(r)
-	a.usage.NeedsCompaction = needsCompaction(a.usage.InputLimit, prompt, messages, tools, replyFormat)
-	if a.usage.NeedsCompaction {
-		cut := summaryCut(r.messages)
-		if cut > 0 {
-			if err := a.summarize(ctx, r, cut); err != nil {
-				return Message{}, err
-			}
-			messages = conversationMessages(r)
-		}
+	return a.complete(ctx, prompt, conversationMessages(r), a.tools.Specs(), replyFormat)
+}
+
+// requestFailed retries a failed model request when appropriate.
+func (a *Agent) requestFailed(ctx context.Context, err error) (Result, error) {
+	if result, ok := retryLater(ctx, a.run, err); ok {
+		return result, nil
 	}
-	return a.complete(ctx, prompt, messages, tools, replyFormat)
+	a.run = nil
+	return Result{}, err
 }
 
 // complete sends a model request and records the returned usage.
