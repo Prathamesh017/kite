@@ -12,6 +12,7 @@ import (
 )
 
 type Agent struct {
+	usage   SessionUsage
 	llm     LLM       // any LLM adapter can be used here, directly replaceable
 	tools   Tools     // any tools adapter can be used here, directly replaceable
 	history []Message // history of messages to be sent to LLM
@@ -50,11 +51,14 @@ func NewAgent(llm LLM, tools Tools) *Agent {
 // Ask starts a run for a question and does its first step.
 func (a *Agent) Ask(ctx context.Context, question string) (Result, error) {
 	a.run = &run{messages: append(slices.Clone(a.history), Message{Role: "user", Message: question})}
-	return a.askModel(ctx)
+	result, err := a.askModel(ctx)
+	result.Session = a.usage
+	return result, err
 }
 
 // Step continues the run that Ask started, with its next step.
-func (a *Agent) Step(ctx context.Context) (Result, error) {
+func (a *Agent) Step(ctx context.Context) (result Result, err error) {
+	defer func() { result.Session = a.usage }()
 	if a.run == nil {
 		return Result{}, errors.New("no question is being answered")
 	}
@@ -101,7 +105,7 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 		a.run = nil
 		return Result{}, err
 	}
-	reply, err := a.llm.Complete(ctx, SystemPrompt+"\n\n"+ReplyPrompt, a.run.messages, a.tools.Specs(), replyFormat)
+	reply, err := a.complete(ctx, SystemPrompt+"\n\n"+ReplyPrompt, a.run.messages, a.tools.Specs(), replyFormat)
 	if err != nil {
 		if result, ok := retryLater(ctx, a.run, err); ok {
 			return result, nil

@@ -146,6 +146,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.cancelRun == nil {
 			return m, nil
 		}
+		m.activity.usage = msg.result.Session
 		// The run is not finished yet, so show what happened and ask for its next step.
 		if msg.err == nil && msg.result.Kind != core.Answered {
 			switch msg.result.Kind {

@@ -16,18 +16,20 @@ import (
 // var _ core.LLM = Client{}
 
 type Client struct {
-	key   string
-	model string
-	url   string
-	http  *http.Client // nil means http.DefaultClient
+	key    string
+	model  string
+	url    string
+	http   *http.Client // nil means http.DefaultClient
+	limits *modelLimits
 }
 
 func FromEnv() (Client, error) {
 	c := Client{
-		key:   os.Getenv("API_KEY"),
-		model: os.Getenv("TEXT_MODEL_NAME"),
-		url:   os.Getenv("API_URL"),
-		http:  &http.Client{Timeout: requestTimeout()},
+		key:    os.Getenv("API_KEY"),
+		model:  os.Getenv("TEXT_MODEL_NAME"),
+		url:    os.Getenv("API_URL"),
+		http:   &http.Client{Timeout: requestTimeout()},
+		limits: &modelLimits{},
 	}
 	if c.key == "" || c.model == "" || c.url == "" {
 		return Client{}, errors.New("set API_KEY, TEXT_MODEL_NAME, and API_URL in .env")
@@ -82,6 +84,11 @@ type toolCall struct {
 }
 
 type response struct {
+	Usage *struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+		TotalTokens      int `json:"total_tokens"`
+	} `json:"usage"`
 	Choices []struct {
 		Message struct {
 			Content   string     `json:"content"`
@@ -133,6 +140,13 @@ func (c Client) Complete(ctx context.Context, systemPrompt string, history []cor
 	}
 	got := reply.Choices[0].Message
 	out := core.Message{Role: "assistant", Message: got.Content, Truncated: reply.Choices[0].FinishReason == "length"}
+	out.InputLimit = c.inputLimit(ctx)
+	if reply.Usage != nil {
+		out.Usage = &core.TokenUsage{
+			Input: reply.Usage.PromptTokens, Output: reply.Usage.CompletionTokens,
+			Total: reply.Usage.TotalTokens,
+		}
+	}
 	for _, call := range got.ToolCalls {
 		out.ToolCalls = append(out.ToolCalls, core.ToolCall{
 			ID:           call.ID,

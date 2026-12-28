@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/charmbracelet/lipgloss"
 	"kite/internal/core"
 	"strings"
@@ -20,6 +21,7 @@ import (
 // top is the first visible row while scrolledUp is true. When scrolledUp is
 // false the pane follows the bottom, so new messages come into view.
 type Activity struct {
+	usage         core.SessionUsage
 	conversations []core.Message
 	pending       string
 	steps         []core.Message
@@ -114,15 +116,47 @@ func (a Activity) View(width, height int) string {
 	}
 	visible := rows[top:min(top+room, len(rows))]
 
-	out := make([]string, 0, 1+len(visible))
-	out = append(out, titleStyle.Render("Activity"))
+	out := append([]string{}, a.heading(width, height)...)
 	out = append(out, visible...)
 	return box(strings.Join(out, "\n"), width, height)
 }
 
+func (a Activity) heading(width, height int) []string {
+	title := titleStyle.Render("Activity")
+	if a.usage.Total == 0 && a.usage.LastInput == 0 {
+		return []string{title}
+	}
+	used := "Tokens Used " + compactTokens(a.usage.Total)
+	context := "Context —"
+	if a.usage.LastInput > 0 {
+		context = "Context " + compactTokens(a.usage.LastInput) + " / —"
+		if a.usage.InputLimit > 0 {
+			percent := 100 * float64(a.usage.LastInput) / float64(a.usage.InputLimit)
+			context = fmt.Sprintf("Context %s / %s (%.2f%%)", compactTokens(a.usage.LastInput), compactTokens(a.usage.InputLimit), percent)
+		}
+	}
+	label := mutedStyle.Render(used + "    " + context)
+	textW, _ := textSize(width, height)
+	if lipgloss.Width(title)+1+lipgloss.Width(label) <= textW {
+		return []string{spread(title, label, textW)}
+	}
+	return []string{title, mutedStyle.Render(used), mutedStyle.Render(context)}
+}
+
+func compactTokens(n int) string {
+	switch {
+	case n >= 1_000_000:
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", float64(n)/1_000_000), "0"), ".") + "M"
+	case n >= 1_000:
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.1f", float64(n)/1_000), "0"), ".") + "k"
+	default:
+		return fmt.Sprint(n)
+	}
+}
+
 func (a Activity) rows(width, height int) (rows []string, room int) {
 	textW, textH := textSize(width, height)
-	room = max(textH-1, 0)
+	room = max(textH-len(a.heading(width, height)), 0)
 
 	for _, line := range a.conversations {
 		rows = append(rows, row(line.Role, line.Message, textW)...)

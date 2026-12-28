@@ -17,10 +17,19 @@ const (
 // Result is what Ask and Step report. The run is finished when Kind is Answered.
 // For any other kind the caller calls Step again.
 type Result struct {
-	Kind   Kind
-	Tools  []ToolCall // AskedForTool: the calls the model asked for. ToolRan: the calls that ran.
-	Answer string     // Answered: the answer text
-	Tasks  []Task     // TasksCreated: the tasks, in the order they will run
-	Task   int        // TaskStarted, TaskChecking, TaskFinished: which task, counting from 0
-	Passed bool       // TaskFinished: whether the task passed
+	Kind    Kind
+	Tools   []ToolCall   // AskedForTool: the calls the model asked for. ToolRan: the calls that ran.
+	Answer  string       // Answered: the answer text
+	Tasks   []Task       // TasksCreated: the tasks, in the order they will run
+	Task    int          // TaskStarted, TaskChecking, TaskFinished: which task, counting from 0
+	Passed  bool         // TaskFinished: whether the task passed
+	Session SessionUsage // cumulative reported model usage since startup
+
+}
+
+// SessionUsage sums usage over model responses, including tool requests and task checks.
+type SessionUsage struct {
+	TokenUsage
+	LastInput  int
+	InputLimit int
 }

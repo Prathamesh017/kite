@@ -117,7 +117,7 @@ func (a *Agent) stepTask(ctx context.Context) (Result, error) {
 		a.run = nil
 		return Result{}, err
 	}
-	reply, err := a.llm.Complete(ctx, SystemPrompt, r.messages, a.tools.Specs(), format)
+	reply, err := a.complete(ctx, SystemPrompt, r.messages, a.tools.Specs(), format)
 	if err != nil {
 		if ctx.Err() != nil {
 			// Cancel and timeouts are for the caller to handle.
