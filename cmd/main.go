@@ -1,12 +1,14 @@
 package main
 
 import (
+	"os"
+	"strings"
+
 	gemini "kite/internal/adapter/gemini"
+	"kite/internal/adapter/sqlite"
 	tools "kite/internal/adapter/tools"
 	tui "kite/internal/adapter/tui"
 	core "kite/internal/core"
-	"os"
-	"strings"
 )
 
 func main() {
@@ -17,6 +19,11 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	dbs, err := sqlite.InitDatabases()
+	if err != nil {
+		panic(err)
+	}
+	defer dbs.Close()
 	//here it satisfied as geminiClient has implemented the core.LLM interface  as it has complete method
 	kite := core.NewAgent(geminiClient, tools.Tools{})
 	tui.Init(kite)
