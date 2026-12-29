@@ -24,8 +24,11 @@ func main() {
 		panic(err)
 	}
 	defer dbs.Close()
-	//here it satisfied as geminiClient has implemented the core.LLM interface  as it has complete method
-	kite := core.NewAgent(geminiClient, tools.Tools{})
+	embedder, err := gemini.EmbeddingFromEnv()
+	if err != nil {
+		panic(err)
+	}
+	kite := core.NewAgent(geminiClient, tools.Tools{}, embedder, dbs)
 	tui.Init(kite)
 }
 

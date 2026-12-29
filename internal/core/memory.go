@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // MemoryScope identifies where a memory applies.
 type MemoryScope string
@@ -26,6 +29,12 @@ type Memory struct {
 	Scope     MemoryScope
 	Type      MemoryType
 	Content   string
+	Embedding Embedding
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// MemoryStore saves memories to their scope's storage.
+type MemoryStore interface {
+	HandleMemoryDistribution(ctx context.Context, memories []Memory) error
 }

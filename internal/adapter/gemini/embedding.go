@@ -30,8 +30,11 @@ var _ core.Embedder = EmbeddingClient{}
 func EmbeddingFromEnv() (EmbeddingClient, error) {
 	key := os.Getenv("API_KEY")
 	model := strings.TrimPrefix(os.Getenv("EMBEDDING_MODEL_NAME"), "models/")
-	if key == "" || model == "" {
-		return EmbeddingClient{}, errors.New("set API_KEY and EMBEDDING_MODEL_NAME in .env")
+	if key == "" {
+		return EmbeddingClient{}, errors.New("set API_KEY in .env")
+	}
+	if model == "" {
+		model = "gemini-embedding-001"
 	}
 	for _, r := range model {
 		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.') {

@@ -12,7 +12,8 @@ import (
 )
 
 type Agent struct {
-	memoryCandidates    []MemoryCandidate // extracted during compaction, awaiting storage
+	embedder            Embedder
+	memoryStore         MemoryStore
 	usage               SessionUsage
 	llm                 LLM       // any LLM adapter can be used here, directly replaceable
 	tools               Tools     // any tools adapter can be used here, directly replaceable
@@ -44,11 +45,10 @@ type run struct {
 	checking   bool              // this run is the read_back check of the task, not the task itself
 }
 
-func NewAgent(llm LLM, tools Tools) *Agent {
+func NewAgent(llm LLM, tools Tools, embedder Embedder, memoryStore MemoryStore) *Agent {
 	return &Agent{
-		llm:     llm,
+		llm: llm, tools: tools, embedder: embedder, memoryStore: memoryStore,
 		history: []Message{},
-		tools:   tools,
 	}
 }
 
@@ -173,7 +173,30 @@ func (a *Agent) summarizeAndExtractMemory(ctx context.Context, r *run, cut int) 
 	if extraction.err != nil {
 		return nil
 	}
-	a.memoryCandidates = append(a.memoryCandidates, extraction.candidates...)
+	// Memory failures do not interrupt the conversation.
+	_ = a.saveMemories(ctx, extraction.candidates)
+	return nil
+}
+
+// saveMemories embeds the candidates before inserting them in their scoped databases.
+func (a *Agent) saveMemories(ctx context.Context, candidates []MemoryCandidate) error {
+	if len(candidates) == 0 {
+		return nil
+	}
+	if a.embedder == nil || a.memoryStore == nil {
+		return errors.New("memory storage is not configured")
+	}
+	memories := make([]Memory, 0, len(candidates))
+	for _, candidate := range candidates {
+		embedding, err := a.embedder.Embed(ctx, candidate.Content)
+		if err != nil {
+			return fmt.Errorf("embed memory: %w", err)
+		}
+		memories = append(memories, Memory{Scope: candidate.Scope, Type: candidate.Type, Content: candidate.Content, Embedding: embedding})
+	}
+	if err := a.memoryStore.HandleMemoryDistribution(ctx, memories); err != nil {
+		return fmt.Errorf("insert memories: %w", err)
+	}
 	return nil
 }
 
