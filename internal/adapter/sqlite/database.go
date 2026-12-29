@@ -46,6 +46,8 @@ func openMemoryDB(path string) (*sql.DB, error) {
 			scope TEXT NOT NULL,
 			type TEXT NOT NULL,
 			content TEXT NOT NULL,
+			embedding BLOB,
+			embedding_model TEXT,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
