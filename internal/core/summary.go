@@ -45,16 +45,7 @@ func (a *Agent) summarize(ctx context.Context, r *run, cut int) error {
 		input.WriteString("\n\n")
 	}
 	input.WriteString("Older messages:\n")
-	for _, m := range r.messages[:cut] {
-		fmt.Fprintf(&input, "%s", m.Role)
-		if m.ToolCallID != "" {
-			fmt.Fprintf(&input, " (call %s)", m.ToolCallID)
-		}
-		fmt.Fprintf(&input, ": %s\n", m.Message)
-		for _, call := range m.ToolCalls {
-			fmt.Fprintf(&input, "Tool call %s %s: %s\n", call.ID, call.Name, call.Arguments)
-		}
-	}
+	input.WriteString(formatOlderMessages(r.messages[:cut]))
 	lastInput := a.usage.LastInput
 	reply, err := a.complete(ctx, summaryPrompt, []Message{{Role: "user", Message: input.String()}}, nil, nil)
 	a.usage.LastInput = lastInput
@@ -68,4 +59,20 @@ func (a *Agent) summarize(ctx context.Context, r *run, cut int) error {
 	r.summary = summary
 	r.messages = slices.Clone(r.messages[cut:])
 	return nil
+}
+
+// formatOlderMessages includes tool results and calls as historical text.
+func formatOlderMessages(messages []Message) string {
+	var input strings.Builder
+	for _, m := range messages {
+		fmt.Fprintf(&input, "%s", m.Role)
+		if m.ToolCallID != "" {
+			fmt.Fprintf(&input, " (call %s)", m.ToolCallID)
+		}
+		fmt.Fprintf(&input, ": %s\n", m.Message)
+		for _, call := range m.ToolCalls {
+			fmt.Fprintf(&input, "Tool call %s %s: %s\n", call.ID, call.Name, call.Arguments)
+		}
+	}
+	return input.String()
 }

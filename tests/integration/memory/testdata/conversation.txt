@@ -1,0 +1,4 @@
+user: We decided to use SQLite for Kite's local memory storage.
+assistant: We will keep user preferences in a separate database from project memories.
+user: I prefer small, simple functions and clear names.
+user: Please fix this typo today.

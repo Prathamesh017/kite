@@ -12,6 +12,7 @@ import (
 )
 
 type Agent struct {
+	memoryCandidates    []MemoryCandidate // extracted during compaction, awaiting storage
 	usage               SessionUsage
 	llm                 LLM       // any LLM adapter can be used here, directly replaceable
 	tools               Tools     // any tools adapter can be used here, directly replaceable
@@ -111,7 +112,7 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 	}
 	r := a.run
 	if r.messagesToSummarize > 0 {
-		if err := a.summarize(ctx, r, r.messagesToSummarize); err != nil {
+		if err := a.summarizeAndExtractMemory(ctx, r, r.messagesToSummarize); err != nil {
 			return a.requestFailed(ctx, err)
 		}
 		r.messagesToSummarize = 0
@@ -150,6 +151,30 @@ func (a *Agent) askModel(ctx context.Context) (Result, error) {
 		return Result{Kind: Answered, Answer: answer}, nil
 	}
 	return Result{}, fmt.Errorf("unknown reply mode %d", mode)
+}
+
+// summarizeAndExtractMemory runs both requests on the same older messages.
+// Failed extraction does not block the summary.
+func (a *Agent) summarizeAndExtractMemory(ctx context.Context, r *run, cut int) error {
+	input := formatOlderMessages(r.messages[:cut])
+	done := make(chan memoryExtraction, 1)
+	go func() { done <- a.extractMemories(ctx, input) }()
+
+	err := a.summarize(ctx, r, cut)
+	extraction := <-done
+	if extraction.reply.Usage != nil || extraction.reply.InputLimit > 0 {
+		lastInput := a.usage.LastInput
+		a.recordUsage(&extraction.reply)
+		a.usage.LastInput = lastInput
+	}
+	if err != nil {
+		return err
+	}
+	if extraction.err != nil {
+		return nil
+	}
+	a.memoryCandidates = append(a.memoryCandidates, extraction.candidates...)
+	return nil
 }
 
 // scheduleSummarization returns true only when a new summary is scheduled.
