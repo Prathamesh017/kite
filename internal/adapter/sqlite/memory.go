@@ -68,3 +68,65 @@ func insertMemories(ctx context.Context, db *sql.DB, memories []core.Memory) err
 	}
 	return tx.Commit()
 }
+
+// UpdateMemory replaces the content and embedding of a memory in its scope.
+func (dbs *Databases) UpdateMemory(ctx context.Context, memory core.Memory) error {
+	db, err := dbs.memoryDB(memory.Scope)
+	if err != nil {
+		return err
+	}
+	if memory.Content == "" || memory.Embedding.Model == "" || len(memory.Embedding.Values) == 0 {
+		return fmt.Errorf("memory requires content and an embedding")
+	}
+	vector, err := json.Marshal(memory.Embedding.Values)
+	if err != nil {
+		return err
+	}
+	result, err := db.ExecContext(ctx, `
+		UPDATE memories SET content = ?, embedding = ?, embedding_model = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = ? AND scope = ?`, memory.Content, vector, memory.Embedding.Model, memory.ID, memory.Scope)
+	if err != nil {
+		return err
+	}
+	return requireMemoryRow(result)
+}
+
+// DeleteMemory removes a memory by scope and ID.
+func (dbs *Databases) DeleteMemory(ctx context.Context, scope core.MemoryScope, id int64) error {
+	db, err := dbs.memoryDB(scope)
+	if err != nil {
+		return err
+	}
+	result, err := db.ExecContext(ctx, "DELETE FROM memories WHERE id = ? AND scope = ?", id, scope)
+	if err != nil {
+		return err
+	}
+	return requireMemoryRow(result)
+}
+
+func (dbs *Databases) memoryDB(scope core.MemoryScope) (*sql.DB, error) {
+	var db *sql.DB
+	switch scope {
+	case core.MemoryScopeUser:
+		db = dbs.User
+	case core.MemoryScopeProject:
+		db = dbs.Project
+	default:
+		return nil, fmt.Errorf("unknown memory scope %q", scope)
+	}
+	if db == nil {
+		return nil, fmt.Errorf("memory database is not available for scope %q", scope)
+	}
+	return db, nil
+}
+
+func requireMemoryRow(result sql.Result) error {
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return fmt.Errorf("memory not found")
+	}
+	return nil
+}

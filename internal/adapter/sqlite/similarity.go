@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -22,17 +21,9 @@ func (dbs *Databases) FindSimilarMemories(ctx context.Context, scope core.Memory
 	if limit <= 0 || math.IsNaN(minSimilarity) || minSimilarity < -1 || minSimilarity > 1 {
 		return nil, fmt.Errorf("invalid similarity limit or threshold")
 	}
-	var db *sql.DB
-	switch scope {
-	case core.MemoryScopeUser:
-		db = dbs.User
-	case core.MemoryScopeProject:
-		db = dbs.Project
-	default:
-		return nil, fmt.Errorf("unknown memory scope %q", scope)
-	}
-	if db == nil {
-		return nil, fmt.Errorf("database is not available for scope %q", scope)
+	db, err := dbs.memoryDB(scope)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := db.QueryContext(ctx, `
 		SELECT id, scope, type, content, embedding, embedding_model, created_at, updated_at

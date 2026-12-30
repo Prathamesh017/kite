@@ -38,6 +38,8 @@ type Memory struct {
 type MemoryStore interface {
 	MemorySearcher
 	HandleMemoryDistribution(ctx context.Context, memories []Memory) error
+	UpdateMemory(ctx context.Context, memory Memory) error
+	DeleteMemory(ctx context.Context, scope MemoryScope, id int64) error
 }
 
 // MemoryMatch pairs a stored memory with its cosine similarity to a query.
