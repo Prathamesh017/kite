@@ -6,6 +6,7 @@ For the full reasoning behind each decision:
 
 - [Ports, the UI and tools](design/ports-and-ui.md): Decisions 1-9, how the core, the LLM, the tools and the terminal UI connect.
 - [The run loop, limits and tasks](design/run-loop-and-tasks.md): Decisions 10-23, how a run proceeds, what stops it, retries, and tasks.
+- [Session and memory management](design/session-and-memory.md): Decisions 24 onward, context compaction, memory storage, review and retrieval.
 
 ## 1. Architecture Style
 
