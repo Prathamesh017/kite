@@ -55,7 +55,9 @@ type memoryExtraction struct {
 
 // RequestMemoryExtraction sends the extraction prompt and returns the raw model reply.
 func RequestMemoryExtraction(ctx context.Context, llm LLM, input string) (Message, error) {
-	return llm.Complete(ctx, memoryPrompt, []Message{{Role: "user", Message: input}}, nil, memoryFormat)
+	return retryRequest(ctx, func() (Message, error) {
+		return llm.Complete(ctx, memoryPrompt, []Message{{Role: "user", Message: input}}, nil, memoryFormat)
+	})
 }
 
 // extractMemories validates the model's proposed memories.

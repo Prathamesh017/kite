@@ -189,7 +189,7 @@ func (a *Agent) saveMemories(ctx context.Context, candidates []MemoryCandidate) 
 	}
 	memories := make([]Memory, 0, len(candidates))
 	for _, candidate := range candidates {
-		embedding, err := a.embedder.Embed(ctx, candidate.Content)
+		embedding, err := a.embedText(ctx, candidate.Content)
 		if err != nil {
 			return fmt.Errorf("embed memory: %w", err)
 		}

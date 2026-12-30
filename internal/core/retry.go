@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"net"
 	"os"
 	"strconv"
 	"time"
@@ -55,7 +56,11 @@ func randomUpTo(d time.Duration) time.Duration {
 // Retryable method.
 func retryable(err error) bool {
 	var r interface{ Retryable() bool }
-	return errors.As(err, &r) && r.Retryable()
+	if errors.As(err, &r) {
+		return r.Retryable()
+	}
+	var networkError net.Error
+	return !errors.Is(err, context.Canceled) && errors.As(err, &networkError) && (networkError.Timeout() || networkError.Temporary())
 }
 
 // retryLater decides whether a failed request is sent again. If so, the wait is
@@ -84,5 +89,28 @@ func waitToRetry(ctx context.Context, r *run) error {
 		return ctx.Err()
 	case <-time.After(wait):
 		return nil
+	}
+}
+
+// retryRequest retries a standalone model operation using the same backoff as chat.
+func retryRequest[T any](ctx context.Context, request func() (T, error)) (T, error) {
+	settings := retryFromEnv()
+	var zero T
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
+		result, err := request()
+		if err == nil || !retryable(err) || attempt >= settings.count {
+			return result, err
+		}
+		wait := randomUpTo(backoff(attempt, settings))
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return zero, ctx.Err()
+		case <-timer.C:
+		}
 	}
 }

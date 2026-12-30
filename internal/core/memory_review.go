@@ -94,7 +94,9 @@ func (a *Agent) reviewMemories(ctx context.Context, reviews []MemoryReview) ([]M
 		return nil, err
 	}
 	lastInput := a.usage.LastInput
-	reply, err := a.complete(ctx, memoryReviewPrompt, []Message{{Role: "user", Message: string(data)}}, nil, memoryReviewFormat)
+	reply, err := retryRequest(ctx, func() (Message, error) {
+		return a.complete(ctx, memoryReviewPrompt, []Message{{Role: "user", Message: string(data)}}, nil, memoryReviewFormat)
+	})
 	a.usage.LastInput = lastInput
 	if err != nil {
 		return nil, err
@@ -187,7 +189,7 @@ func (a *Agent) applyMemoryReviews(ctx context.Context, reviews []MemoryReview) 
 			if content == memory.Content {
 				continue
 			}
-			embedding, err := a.embedder.Embed(ctx, content)
+			embedding, err := a.embedText(ctx, content)
 			if err != nil {
 				return fmt.Errorf("embed updated memory: %w", err)
 			}

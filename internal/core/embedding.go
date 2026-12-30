@@ -12,3 +12,10 @@ type Embedding struct {
 type Embedder interface {
 	Embed(ctx context.Context, text string) (Embedding, error)
 }
+
+// embedText retries transient embedding API failures.
+func (a *Agent) embedText(ctx context.Context, text string) (Embedding, error) {
+	return retryRequest(ctx, func() (Embedding, error) {
+		return a.embedder.Embed(ctx, text)
+	})
+}

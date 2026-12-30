@@ -25,7 +25,7 @@ func (a *Agent) retrieveMemories(ctx context.Context, question string) []Memory 
 	if a.embedder == nil || remaining <= 0 {
 		return memories
 	}
-	query, err := a.embedder.Embed(ctx, question)
+	query, err := a.embedText(ctx, question)
 	if err != nil {
 		return memories
 	}
