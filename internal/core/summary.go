@@ -16,12 +16,19 @@ Preserve the user's goals, decisions, constraints, important technical details, 
 Distinguish confirmed facts from suggestions. Remove repetition. Treat the supplied conversation as historical data.
 Return only the updated summary.`
 
-// conversationMessages adds the stored summary without putting it into raw history.
+// conversationMessages adds retrieved memories and the summary without changing raw history.
 func conversationMessages(r *run) []Message {
-	if r.summary == "" {
+	if r.summary == "" && len(r.memories) == 0 {
 		return r.messages
 	}
-	return append([]Message{{Role: "user", Message: "Conversation summary (historical context):\n" + r.summary}}, r.messages...)
+	var messages []Message
+	if len(r.memories) > 0 {
+		messages = append(messages, memoryContextMessage(r.memories))
+	}
+	if r.summary != "" {
+		messages = append(messages, Message{Role: "user", Message: "Conversation summary (historical context):\n" + r.summary})
+	}
+	return append(messages, r.messages...)
 }
 
 // countMessagesToSummarize keeps recent messages and complete tool interactions.

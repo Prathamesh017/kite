@@ -37,6 +37,7 @@ type Memory struct {
 // MemoryStore saves memories to their scope's storage.
 type MemoryStore interface {
 	MemorySearcher
+	UserPreferences(ctx context.Context, limit int) ([]Memory, error)
 	HandleMemoryDistribution(ctx context.Context, memories []Memory) error
 	UpdateMemory(ctx context.Context, memory Memory) error
 	DeleteMemory(ctx context.Context, scope MemoryScope, id int64) error

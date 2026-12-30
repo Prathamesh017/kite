@@ -26,6 +26,7 @@ type Agent struct {
 // or one task of a question. It is created fresh, so the counters always start at 0.
 type run struct {
 	messages            []Message     // what is sent to the model: for a question the history and everything since, for a task its own messages
+	memories            []Memory      // retrieved once for this question
 	summary             string        // working copy of the conversation summary
 	messagesToSummarize int           // number of older messages scheduled for summarization
 	toolCallsToRun      []ToolCall    // tool calls the model asked for that have not run yet
@@ -54,7 +55,7 @@ func NewAgent(llm LLM, tools Tools, embedder Embedder, memoryStore MemoryStore) 
 
 // Ask starts a run for a question and does its first step.
 func (a *Agent) Ask(ctx context.Context, question string) (Result, error) {
-	a.run = &run{messages: append(slices.Clone(a.history), Message{Role: "user", Message: question}), summary: a.conversationSummary}
+	a.run = &run{messages: append(slices.Clone(a.history), Message{Role: "user", Message: question}), summary: a.conversationSummary, memories: a.retrieveMemories(ctx, question)}
 	result, err := a.askModel(ctx)
 	result.Session = a.usage
 	return result, err

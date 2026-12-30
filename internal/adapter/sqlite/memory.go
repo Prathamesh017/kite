@@ -130,3 +130,31 @@ func requireMemoryRow(result sql.Result) error {
 	}
 	return nil
 }
+
+// UserPreferences returns recent user preferences without requiring a similarity match.
+func (dbs *Databases) UserPreferences(ctx context.Context, limit int) ([]core.Memory, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("preference limit must be positive")
+	}
+	db, err := dbs.memoryDB(core.MemoryScopeUser)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `
+		SELECT id, scope, type, content, created_at, updated_at FROM memories
+		WHERE scope = ? AND type = ? ORDER BY updated_at DESC, id DESC LIMIT ?
+	`, core.MemoryScopeUser, core.MemoryTypePreference, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var preferences []core.Memory
+	for rows.Next() {
+		var memory core.Memory
+		if err := rows.Scan(&memory.ID, &memory.Scope, &memory.Type, &memory.Content, &memory.CreatedAt, &memory.UpdatedAt); err != nil {
+			return nil, err
+		}
+		preferences = append(preferences, memory)
+	}
+	return preferences, rows.Err()
+}
