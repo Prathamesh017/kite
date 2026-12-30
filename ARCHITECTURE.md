@@ -9,7 +9,7 @@ For the full reasoning behind each decision:
 
 ## 1. Architecture Style
 
-Kite will follow **Hexagonal Architecture (Ports and Adapters)**.
+Kite follows **Hexagonal Architecture (Ports and Adapters)**.
 
 The goal is to keep the application's core functionality independent of external systems and infrastructure.
 
@@ -26,7 +26,8 @@ The system boundary defines what belongs to Kite and what belongs outside it.
 
 **Inside Kite:**
 - Application behaviour and execution flow.
-- Conversation and task management.
+- Conversation, task and session context management.
+- Memory extraction, reconciliation and retrieval decisions.
 - Application state.
 - Decisions about which actions to perform.
 - Coordination of LLM requests and tool execution.
@@ -35,7 +36,7 @@ The system boundary defines what belongs to Kite and what belongs outside it.
 - User interfaces such as TUI and Web UI.
 - External LLM providers such as Gemini and OpenAI.
 - Storage systems such as SQLite and PostgreSQL.
-- External infrastructure and services.
+- External infrastructure and services, including local SQLite databases and embedding APIs.
 
 A useful way to identify ownership:
 
@@ -60,18 +61,20 @@ The application core owns the application's behaviour, state and execution flow.
 
 It should not contain UI-specific logic or depend on specific external service implementations.
 
+The core also owns the memory rules and contracts. It decides when to summarize, which candidates need review, and which retrieved memories accompany a question. Storage and embedding generation are provided through ports.
+
 ### 3.1 Application Interface
 
 The core exposes its capabilities through an interface.
 
-This interface defines the operations that other components can use when interacting with Kite.
+This illustrative interface defines the operations that a UI needs to interact with Kite.
 
 For example:
 
 ```go
 type Kite interface {
-    Ask(question string) (string, error)
-    Cancel() error
+    Ask(ctx context.Context, question string) (Result, error)
+    Step(ctx context.Context) (Result, error)
 }
 ```
 
@@ -166,6 +169,8 @@ Examples of potential adapters:
 |---|---|
 | LLM communication | Gemini, OpenAI, Anthropic |
 | User interaction | Terminal UI, Web UI |
+| Embedding generation (`Embedder`) | Gemini embeddings |
+| Memory storage and search (`MemoryStore`) | SQLite |
 | Data storage | SQLite, PostgreSQL |
 | File access | Local filesystem |
 
@@ -173,7 +178,17 @@ The core should depend on port contracts rather than concrete adapter implementa
 
 New adapters should be introducible without requiring substantial changes to the core.
 
-## 5. Separation of Responsibilities
+## 5. Session and memory boundaries
+
+The active conversation and rolling summary belong to the core and live in memory. The UI maintains its own display history. At an estimated 70% of the known model input limit, the core schedules compaction before the next main conversation request. It keeps the latest six messages and preserves complete tool interactions. The UI receives a summarizing step before the work begins.
+
+During compaction, the core requests a summary and extracts durable memory candidates from the same older messages. It embeds candidates, looks for similar memories in the candidate's scope, and sends matches for a batch review. It applies validated add, update, delete or skip decisions through the memory store. Memory failures do not interrupt the conversation.
+
+The SQLite adapter opens a user database at `~/.kite/memory.db` and a project database at `<working-directory>/.kite/memory.db`. Starting in the home directory opens only the user database. Both use the same table shape. SQLite stores vectors as JSON and calculates cosine similarity in Go, comparing vectors from the same model and with the same dimensions.
+
+For each question the core loads up to two recent user preferences, then fills the remaining slots up to five with relevant project memories. Retrieved memories are added to the model context without becoming raw conversation history. Only extracted memories survive a restart. Extraction currently occurs during compaction, so a short session may produce no saved memories.
+
+## 6. Separation of Responsibilities
 
 - Application logic belongs in the application core.
 - UI components handle user interaction, rendering and UI state.
@@ -181,7 +196,7 @@ New adapters should be introducible without requiring substantial changes to the
 - Application state should not be tightly coupled to UI state.
 - The application should communicate application-level results, not instructions about which UI components to update.
 
-## 6. Development Principles
+## 7. Development Principles
 
 - Prefer simple designs over unnecessary abstractions.
 - Introduce interfaces when they establish a useful boundary.

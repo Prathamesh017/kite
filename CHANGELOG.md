@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0]
+
+Session and memory management.
+
+### Added
+
+- Show cumulative reported tokens and the latest input context against the model input limit in Activity.
+- Compact older conversation messages into a rolling summary at an estimated 70% of the known input limit, retaining recent messages and complete tool interactions.
+- Extract durable memories alongside summarization. Store user preferences and project facts, decisions and conventions in separate local SQLite databases.
+- Generate Gemini embeddings for memories and queries. Search by cosine similarity within the matching scope and embedding model.
+- Review similar memories in a batch with the model and apply add, update, delete or skip decisions.
+- Retrieve recent user preferences and relevant project memories for each question.
+- Show summarization progress in the terminal and retry transient embedding and memory API requests with exponential backoff and jitter.
+- Add opt-in integration checks and a short demo showing memory across two Kite sessions.
+
+### Notes
+
+- Full chat history remains in memory for the active process. Only extracted memories persist across restarts.
+- Extraction runs during compaction, so short sessions may end before any memories are saved. Memory failures do not interrupt the chat.
+- The demo uses smaller compaction settings to make the flow visible in a short recording.
+
 ## [0.1.1] - 2026-11-10
 
 A refactor: Kite is rebuilt on hexagonal architecture (ports and adapters). It does the same things as 0.1.0, except for the changes below.
@@ -51,6 +72,7 @@ Phase 1: from LLM to coding agent.
 - `read_file` refuses `.env`, `.env.*`, `*.pem`, and anything under `.git/`, including through symlinks.
 - `write_file` only creates new files inside the workspace and never overwrites.
 
-[Unreleased]: https://github.com/Prathamesh017/KITE/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Prathamesh017/KITE/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Prathamesh017/KITE/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Prathamesh017/KITE/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Prathamesh017/KITE/releases/tag/v0.1.0
