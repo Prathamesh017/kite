@@ -36,5 +36,17 @@ type Memory struct {
 
 // MemoryStore saves memories to their scope's storage.
 type MemoryStore interface {
+	MemorySearcher
 	HandleMemoryDistribution(ctx context.Context, memories []Memory) error
+}
+
+// MemoryMatch pairs a stored memory with its cosine similarity to a query.
+type MemoryMatch struct {
+	Memory     Memory
+	Similarity float64
+}
+
+// MemorySearcher finds similar memories within one scope and embedding model.
+type MemorySearcher interface {
+	FindSimilarMemories(ctx context.Context, scope MemoryScope, query Embedding, limit int, minSimilarity float64) ([]MemoryMatch, error)
 }

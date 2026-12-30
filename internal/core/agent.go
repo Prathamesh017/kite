@@ -12,14 +12,15 @@ import (
 )
 
 type Agent struct {
-	embedder            Embedder
-	memoryStore         MemoryStore
-	usage               SessionUsage
-	llm                 LLM       // any LLM adapter can be used here, directly replaceable
-	tools               Tools     // any tools adapter can be used here, directly replaceable
-	history             []Message // history of messages to be sent to LLM
-	conversationSummary string    // summary of older conversation messages
-	run                 *run      // the question being answered, nil when there is none
+	pendingMemoryReviews []MemoryReview // decisions awaiting application
+	embedder             Embedder
+	memoryStore          MemoryStore
+	usage                SessionUsage
+	llm                  LLM       // any LLM adapter can be used here, directly replaceable
+	tools                Tools     // any tools adapter can be used here, directly replaceable
+	history              []Message // history of messages to be sent to LLM
+	conversationSummary  string    // summary of older conversation messages
+	run                  *run      // the question being answered, nil when there is none
 }
 
 // run is the state of one stretch of back and forth with the model: a question,
@@ -178,7 +179,7 @@ func (a *Agent) summarizeAndExtractMemory(ctx context.Context, r *run, cut int) 
 	return nil
 }
 
-// saveMemories embeds the candidates before inserting them in their scoped databases.
+// saveMemories embeds and searches candidates, then reviews matching memories together.
 func (a *Agent) saveMemories(ctx context.Context, candidates []MemoryCandidate) error {
 	if len(candidates) == 0 {
 		return nil
@@ -194,9 +195,34 @@ func (a *Agent) saveMemories(ctx context.Context, candidates []MemoryCandidate) 
 		}
 		memories = append(memories, Memory{Scope: candidate.Scope, Type: candidate.Type, Content: candidate.Content, Embedding: embedding})
 	}
-	if err := a.memoryStore.HandleMemoryDistribution(ctx, memories); err != nil {
-		return fmt.Errorf("insert memories: %w", err)
+
+	//checking for similar memories and updating them if required 
+	var newMemories []Memory
+	var reviews []MemoryReview
+	for _, memory := range memories {
+		matches, err := a.memoryStore.FindSimilarMemories(ctx, memory.Scope, memory.Embedding, memoryMatchLimit, memoryMinSimilarity)
+		if err != nil {
+			return fmt.Errorf("find similar memories: %w", err)
+		}
+		if len(matches) == 0 {
+			newMemories = append(newMemories, memory)
+		} else {
+			reviews = append(reviews, MemoryReview{Candidate: memory, Matches: matches})
+		}
 	}
+	if len(newMemories) > 0 {
+		if err := a.memoryStore.HandleMemoryDistribution(ctx, newMemories); err != nil {
+			return fmt.Errorf("insert memories: %w", err)
+		}
+	}
+	if len(reviews) == 0 {
+		return nil
+	}
+	reviewed, err := a.reviewMemories(ctx, reviews)
+	if err != nil {
+		return fmt.Errorf("review memories: %w", err)
+	}
+	a.pendingMemoryReviews = append(a.pendingMemoryReviews, reviewed...)
 	return nil
 }
 
